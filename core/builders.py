@@ -144,10 +144,15 @@ def build_docx(lesson: dict, form: dict) -> bytes:
         ("期望成效", form["outcome"]),
     ])
 
-    _h(doc, "一、設計理念")
+    nums = iter(["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二", "十三"])
+
+    def h(title):
+        _h(doc, f"{next(nums)}、{title}")
+
+    h("設計理念")
     _para(doc, lesson["design_rationale"])
 
-    _h(doc, "二、國際教育議題實質內涵、學習目標與總結性評量")
+    h("國際教育議題實質內涵、學習目標與總結性評量")
     rows = [["國際教育議題實質內涵", "學習目標", "總結性評量"]]
     summ = f"【{lesson['summative']['name']}】\n{lesson['summative']['description']}"
     if lesson["summative"].get("goal_codes"):
@@ -160,44 +165,67 @@ def build_docx(lesson: dict, form: dict) -> bytes:
         _cell(merged, summ.split("\n"))
 
     if lesson["issues"]:
-        _h(doc, "三、議題融入")
+        h("議題融入")
         _table(doc, [["議題", "融入方式"]] + [[i["name"], i["integration"]] for i in lesson["issues"]], [3.5, 13.5])
 
-    _h(doc, "四、關鍵概念與探究問題")
+    h("關鍵概念與探究問題")
     _para(doc, "關鍵概念：" + "、".join(lesson["key_concepts"]))
     q = lesson["inquiry"]
     _table(doc, [["問題類型", "探究問題"],
                  ["事實性問題", q["factual"]], ["概念性問題", q["conceptual"]], ["辯論性問題", q["debatable"]]],
            [3.5, 13.5])
 
-    _h(doc, "五、教學活動與評量")
-    rows = [["教學活動", "內容簡述", "時間", "目標", "評量方式"]]
+    h("教學活動與評量")
+    rows = [["教學活動", "內容簡述", "時間", "目標", "評量與反思"]]
     for a in lesson["activities"]:
-        rows.append([a["name"], [f"{i}. {s}" for i, s in enumerate(a["steps"], 1)], a["time"],
-                     a["goal_codes"], a["formative"]])
-    _table(doc, rows, [2.8, 8.4, 1.6, 1.8, 2.4])
+        check = [a["formative"]] + ([f"反思：{a['reflection']}"] if a.get("reflection") else [])
+        rows.append([a["name"], [f"{i}. {s}" for i, s in enumerate(a["steps"], 1)], a["time"], a["goal_codes"], check])
+    _table(doc, rows, [2.6, 7.8, 1.5, 1.7, 3.4])
 
-    _h(doc, f"六、總結性評量規準：【{lesson['summative']['name']}】")
+    rp = lesson.get("reflection_plan")
+    if rp:
+        h("學生反思設計")
+        _table(doc, [["階段", "反思安排"], ["交流前", rp["before"]], ["交流中", rp["during"]], ["交流後", rp["after"]],
+                     ["反思提問", [f"・{x}" for x in rp["prompts"]]]], [3.0, 14.0])
+
+    h(f"總結性評量規準：【{lesson['summative']['name']}】")
     _table(doc, [["向度", "對應目標", "優秀", "良好", "待加強"]] +
            [[r["dimension"], r.get("goal_codes", []), r["excellent"], r["good"], r["developing"]]
             for r in lesson["summative"]["rubric"]],
            [2.4, 2.0, 4.2, 4.2, 4.2])
+    if lesson["summative"].get("expected_result"):
+        _para(doc, "預期量化學習成果：" + lesson["summative"]["expected_result"], space_after=8)
 
-    _h(doc, "七、指標對應檢核表")
+    h("指標對應檢核表")
     header, rows = alignment_matrix(lesson)
     n = len(header) - 1
     _table(doc, [header] + rows, [5.0] + [12.0 / n] * n)
     for i, a in enumerate(lesson["activities"], 1):
         _para(doc, f"活動{i}：{a['name']}", 9.5, space_after=1)
     issues = lesson.get("alignment_issues") or []
-    _para(doc, "檢核結果：" + ("全部學習目標皆有對應的教學活動、總結性評量與評量規準。" if not issues
-                           else "；".join(issues)), 10.5, space_after=8)
+    _para(doc, "檢核結果：" + ("全部學習目標皆有對應的教學活動、總結性評量與評量規準，每個活動皆安排學生反思。"
+                           if not issues else "；".join(issues)), 10.5, space_after=8)
 
-    _h(doc, "八、預期成效")
+    if lesson.get("exchange_phases"):
+        h("整體交流方案規劃（交流前、中、後）")
+        _table(doc, [["階段", "行政及夥伴機制", "課程及教學實施", "評估及修正機制"]] +
+               [[p["phase"], p["admin"], p["teaching"], p["evaluation"]] for p in lesson["exchange_phases"]],
+               [2.2, 4.9, 5.0, 4.9])
+
+    fz = lesson.get("feasibility")
+    if fz:
+        h("可執行性規劃")
+        _kv_table(doc, [("課前準備與教材", [f"・{x}" for x in fz["preparation"]]),
+                        ("人力分工", [f"・{x}" for x in fz["roles"]]),
+                        ("場地與設備", fz["venue"]),
+                        ("風險與因應", [f"・{x}" for x in fz["risks"]]),
+                        ("差異化與弱勢參與", fz["inclusion"])])
+
+    h("預期成效")
     for i, s in enumerate(lesson["expected_outcomes"], 1):
         _para(doc, f"{i}. {s}")
 
-    _h(doc, "九、教學資源與參考資料")
+    h("教學資源與參考資料")
     for s in lesson["materials"]:
         _para(doc, f"・{s}")
     for r in lesson["toolkit_refs"]:
@@ -338,8 +366,13 @@ def build_site(lesson: dict, form: dict) -> str:
         + _li(f"{g['code']} {g['text']}" for g in o["goals"]) + "</ul></div>" for o in lesson["objectives"])
     acts = "".join(
         f"<div class='card'><div class='tag'>{_e(a['time'])}</div><h3>{_e(a['name'])}</h3>"
-        f"<ol>{_li(a['steps'])}</ol><p><b>怎麼看出學會了？</b>{_e(a['formative'])}</p></div>"
+        f"<ol>{_li(a['steps'])}</ol><p><b>怎麼看出學會了？</b>{_e(a['formative'])}</p>"
+        + (f"<p><b>停下來想一想：</b>{_e(a['reflection'])}</p>" if a.get("reflection") else "") + "</div>"
         for a in lesson["activities"])
+    rp = lesson.get("reflection_plan")
+    reflect = (f"<section><h2>反思時間</h2><div class='card'><ul>{_li(rp['prompts'])}</ul>"
+               f"<p><b>交流前：</b>{_e(rp['before'])}</p><p><b>交流中：</b>{_e(rp['during'])}</p>"
+               f"<p><b>交流後：</b>{_e(rp['after'])}</p></div></section>" if rp else "")
     rubric = "".join(
         f"<tr><th>{_e(r['dimension'])}</th><td>{_e(r['excellent'])}</td><td>{_e(r['good'])}</td>"
         f"<td>{_e(r['developing'])}</td></tr>" for r in lesson["summative"]["rubric"])
@@ -380,6 +413,7 @@ summary{{font-weight:700;cursor:pointer}} a{{color:#000}} footer{{padding:30px 1
 <section><h2>學習目標</h2>{goals}</section>
 <section><h2>想一想</h2><div class="card"><b>事實性</b><ul>{_li(q['factual'])}</ul><b>概念性</b><ul>{_li(q['conceptual'])}</ul><b>辯論性</b><ul>{_li(q['debatable'])}</ul></div></section>
 <section><h2>課程活動</h2>{acts}</section>
+{reflect}
 <section><h2>評量規準</h2><div class="scroll"><table><tr><th>向度</th><th>優秀</th><th>良好</th><th>待加強</th></tr>{rubric}</table></div></section>
 {video}
 <section><h2>給家長的話</h2><div class="card">{_e(site['family_note'])}</div></section>

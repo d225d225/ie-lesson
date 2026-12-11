@@ -40,6 +40,19 @@ STYLE_GUIDE = """\
   4. 總結性評量的 goal_codes 要涵蓋全部學習目標；評量規準每個向度都要標 goal_codes，
      所有向度合起來要涵蓋全部學習目標（「彰顯國家價值」面向的目標也要有向度評量）。
   5. goal_codes 一律用學習目標編號（國U9-1），不要只寫內涵代碼（國U9）。summative.name 只寫任務名稱，不要加【】。
+- 重視學生反思（依〈國際交流模組與架構實務〉）：
+  1. 每個活動都要有 reflection：寫出具體的反思方式與提問（如 I see／I think／I wonder、3-2-1、反思日誌、
+     心得回饋單、反思海報、小組分享），並說明它對應哪個學習目標；最後一個活動要有整體反思與回饋。
+  2. reflection_plan 寫出交流前、中、後的反思安排（交流中每天要有反思時間與心得日誌），以及 3～5 個好的反思提問。
+  3. summative.expected_result 寫預期量化學習成果（例：「80% 學生在各向度達良好以上，30% 達優秀」）。
+  4. 總結性評量的規準至少一個向度評「反思的深度」（例如能具體說出文化差異與自己的改變）。
+- 課程要可執行（老師拿到就能上）：
+  1. 每個活動的 steps 要標分鐘數（例：「（10 分）…」），加總等於該活動時間；步驟要寫清楚誰做什麼、用什麼、產出什麼。
+  2. feasibility 寫出：課前準備與教材清單（學習單、器材、場地預約、聯繫事項）、人力分工（授課教師、協同教師、學伴、志工）、
+     場地與設備、可能風險與因應（安全、天候、網路、語言、身心狀況）、差異化與弱勢學生參與方式。
+  3. exchange_phases 依「交流前、交流中、交流後」三階段，各寫行政及夥伴機制、課程及教學實施、評估及修正機制（各 1～3 句）。
+  4. 活動要符合永平高中現有資源與一節課的實際時間，不要安排課堂內做不到的事（例如一節課內出國服務）；
+     需要校外場域時寫明是交流期間或另外安排。
 - 教學活動節數／分鐘數加總要等於教師填的教學時間（一節 50 分鐘；國中 45 分鐘；高國中混齡以 50 分鐘計）。
 - 每個活動寫具體步驟（教師提問、學生任務、分組方式），並寫形成性評量；總結性評量是一個【探究與行動任務】，附 3 等第評量規準。
 - 探究問題分事實性、概念性、辯論性。
@@ -73,10 +86,13 @@ SCHEMA = _obj(
         code=S, text=S, goals={"type": "array", "items": _obj(code=S, text=S)})},
     issues={"type": "array", "items": _obj(name=S, integration=S)},
     inquiry=_obj(factual=LS, conceptual=LS, debatable=LS),
-    summative=_obj(name=S, description=S, goal_codes=LS, rubric={"type": "array", "items": _obj(
+    summative=_obj(name=S, description=S, goal_codes=LS, expected_result=S, rubric={"type": "array", "items": _obj(
         dimension=S, goal_codes=LS, excellent=S, good=S, developing=S)}),
     activities={"type": "array", "items": _obj(
-        name=S, time=S, goal_codes=LS, steps=LS, formative=S)},
+        name=S, time=S, goal_codes=LS, steps=LS, formative=S, reflection=S)},
+    reflection_plan=_obj(before=S, during=S, after=S, prompts=LS),
+    feasibility=_obj(preparation=LS, roles=LS, venue=S, risks=LS, inclusion=S),
+    exchange_phases={"type": "array", "items": _obj(phase=S, admin=S, teaching=S, evaluation=S)},
     expected_outcomes=LS, materials=LS,
     toolkit_refs={"type": "array", "items": _obj(title=S, url=S, how_used=S)},
 )
@@ -227,7 +243,7 @@ def _fix_codes(lesson: dict, form: dict):
 
 
 def check_alignment(lesson: dict, form: dict) -> list[str]:
-    """檢查教案是否對應教師勾選的指標；回傳問題清單（空清單代表全部對應）。"""
+    """檢查教案是否對應勾選的指標、每個活動有反思、有準備清單與分工；回傳問題清單（空清單代表通過）。"""
     problems = []
     chosen = [c for c, *_ in form["objectives"]]
     have = {o["code"]: o for o in lesson["objectives"]}
@@ -251,6 +267,14 @@ def check_alignment(lesson: dict, form: dict) -> list[str]:
                 problems.append(f"學習目標 {code} 沒有納入總結性評量")
             if code not in rubric:
                 problems.append(f"學習目標 {code} 沒有對應的評量規準向度")
+    for a in lesson["activities"]:
+        if not a.get("reflection", "").strip():
+            problems.append(f"活動「{a['name']}」沒有安排學生反思")
+    if not any("反思" in r["dimension"] for r in lesson["summative"]["rubric"]):
+        problems.append("評量規準沒有評量學生反思的向度")
+    f = lesson.get("feasibility") or {}
+    if not f.get("preparation") or not f.get("roles"):
+        problems.append("缺少課前準備清單或人力分工，課程不易執行")
     return problems
 
 
@@ -296,7 +320,7 @@ def generate(api_key: str, form: dict, attachments: list[dict], learned: str, on
         if on_event:
             on_event("repair", {"problems": problems})
         fix_req = (request + "\n\n〈教案初稿〉\n" + json.dumps(lesson, ensure_ascii=False)
-                   + "\n\n這份教案的指標對應有以下問題，請修正後輸出完整教案（其餘內容盡量保留）：\n- "
+                   + "\n\n這份教案有以下問題，請修正後輸出完整教案（其餘內容盡量保留）：\n- "
                    + "\n- ".join(problems))
         lesson = _json(_gen(api_key, models, system, [fix_req], SCHEMA))
         _fix_codes(lesson, form)
@@ -305,7 +329,8 @@ def generate(api_key: str, form: dict, attachments: list[dict], learned: str, on
     if on_event:
         on_event("deck", {})
     deck_req = (request + "\n\n〈已完成的教案〉\n" + json.dumps(lesson, ensure_ascii=False)
-                + "\n\n請依這份教案輸出上課簡報（slides，含幽默講稿）與課程網站文字（site）。")
+                + "\n\n請依這份教案輸出上課簡報（slides，含幽默講稿）與課程網站文字（site）。"
+                + "每個活動後要有一張「反思時間」投影片，列出該活動的反思提問；講稿要帶學生真的停下來想、寫或分享。")
     lesson.update(_json(_gen(api_key, models, system, [deck_req], DECK_SCHEMA)))
     return _to_trad(lesson)
 

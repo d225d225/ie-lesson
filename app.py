@@ -155,7 +155,7 @@ with tab_make:
                     elif name == "lesson":
                         st.write("✍ 網站讀完了，開始撰寫教案…")
                     elif name == "repair":
-                        st.write("🔧 檢查指標對應，補齊遺漏：" + "；".join(inp["problems"][:4]) + "…")
+                        st.write("🔧 檢查指標對應、反思與可執行性，補齊遺漏：" + "；".join(inp["problems"][:4]) + "…")
                     elif name == "deck":
                         st.write("✍ 教案完成，接著寫簡報講稿與課程網站…")
 
@@ -184,9 +184,10 @@ with tab_make:
         st.markdown(f"### {lesson['title']}")
         st.write(lesson["subtitle"])
         if lesson.get("alignment_issues"):
-            st.warning("指標對應檢核：" + "；".join(lesson["alignment_issues"]) + "。請在 Google 文件中補充修改。")
+            st.warning("檢核提醒：" + "；".join(lesson["alignment_issues"]) + "。請在 Google 文件中補充修改。")
         elif "alignment_issues" in lesson:
-            st.success("指標對應檢核通過：每個勾選的指標都有學習目標，且都對應到教學活動、總結性評量與評量規準。")
+            st.success("檢核通過：每個勾選的指標都有學習目標並對應到活動、總結性評量與規準；每個活動都有學生反思，"
+                       "也附上課前準備、人力分工與風險因應。")
         if r["links"]:
             b = st.columns(4)
             b[0].link_button("開啟 Google 文件（教案）", r["links"]["docUrl"], width="stretch")
@@ -222,6 +223,8 @@ with tab_make:
             st.markdown("**教學活動**")
             for a in lesson["activities"]:
                 st.markdown(f"- **{a['name']}**（{a['time']}）：" + "；".join(a["steps"]))
+                if a.get("reflection"):
+                    st.markdown(f"    - 反思：{a['reflection']}")
             if lesson["toolkit_refs"]:
                 st.markdown("**參考的教育部課程工具包／資源**")
                 for t in lesson["toolkit_refs"]:
