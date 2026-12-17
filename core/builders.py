@@ -175,6 +175,26 @@ def build_docx(lesson: dict, form: dict) -> bytes:
                  ["事實性問題", q["factual"]], ["概念性問題", q["conceptual"]], ["辯論性問題", q["debatable"]]],
            [3.5, 13.5])
 
+    ic = lesson.get("intercultural")
+    if ic:
+        h("跨文化溝通設計（文化冰山 → 四大斷層 → 第三文化）")
+        ib = ic["iceberg"]
+        _para(doc, f"1. 文化冰山：{ib.get('culture', '')}", 11, True)
+        _table(doc, [["水面上：看得見的文化", "水面下：看不見的文化"],
+                     [[f"・{x}" for x in ib["surface"]], [f"・{x}" for x in ib["deep"]]]], [8.5, 8.5])
+        _para(doc, "2. 四大斷層與 SEE → PAUSE → ASK → SHIFT 轉念", 11, True)
+        _table(doc, [["斷層", "本課可能發生的情境", "轉念後可以怎麼做", "教師提問／金句"]] +
+               [[b["type"], b["example"], b["shift"], b["guide"]] for b in ic["barriers"]], [2.2, 5.4, 5.4, 4.0])
+        _para(doc, "3. 第三文化：Not my way or your way → OUR way", 11, True)
+        _para(doc, ic["third_culture"], space_after=8)
+        cq = ic["cq"]
+        _para(doc, "4. 文化智商（CQ）四面向", 11, True)
+        _table(doc, [["面向", "本課如何培養"], ["動力 CQ Drive", cq["drive"]], ["認知 CQ Knowledge", cq["knowledge"]],
+                     ["策略 CQ Strategy", cq["strategy"]], ["行為 CQ Action", cq["action"]]], [4.0, 13.0])
+        _para(doc, "5. 教學方法（跨文化溝通教學工具箱）", 11, True)
+        for m in ic["methods"]:
+            _para(doc, f"・{m}")
+
     h("教學活動與評量")
     rows = [["教學活動", "內容簡述", "時間", "目標", "評量與反思"]]
     for a in lesson["activities"]:
@@ -369,6 +389,30 @@ def build_site(lesson: dict, form: dict) -> str:
         f"<ol>{_li(a['steps'])}</ol><p><b>怎麼看出學會了？</b>{_e(a['formative'])}</p>"
         + (f"<p><b>停下來想一想：</b>{_e(a['reflection'])}</p>" if a.get("reflection") else "") + "</div>"
         for a in lesson["activities"])
+    ic = lesson.get("intercultural")
+    cross = ""
+    if ic:
+        ib = ic["iceberg"]
+        cards = "".join(
+            f"<div class='card'><span class='chip'>{_e(b['type'])}</span><p><b>可能發生：</b>{_e(b['example'])}</p>"
+            f"<p><b>轉念這樣做：</b>{_e(b['shift'])}</p><p class='quote'>{_e(b['guide'])}</p></div>" for b in ic["barriers"])
+        cq = ic["cq"]
+        cross = f"""<section><h2>跨文化溝通小教室</h2>
+<h3>文化冰山：{_e(ib.get('culture', ''))}</h3>
+<div class="ice"><div class="top"><b>看得見的</b><ul>{_li(ib['surface'])}</ul></div>
+<div class="water"><b>水面下看不見的</b><ul>{_li(ib['deep'])}</ul></div></div>
+<p>文化代表物是入口，不是文化的全部。</p>
+<div class="spas"><span>SEE 我看到</span><span>PAUSE 先不評價</span><span>ASK 問問看</span><span>SHIFT 換個角度</span><span>CONNECT 協商</span><span>ACT 一起創造</span></div>
+<p><b>Meet the person, not the label.</b>　I used to think… Now I think… Next time I will ask…</p>
+<h3>溝通的四大斷層</h3><div class="grid">{cards}</div>
+<h3>第三文化：Not my way or your way → OUR way</h3>
+<div class="third"><div>我的文化 A</div><div>×</div><div>你的文化 B</div><div>＝</div><div><b>我們共創的 OUR way</b></div></div>
+<div class="card">{_e(ic['third_culture'])}</div>
+<h3>這堂課練的文化智商（CQ）</h3>
+<div class="grid"><div class="card"><b>動力 Drive</b><p>{_e(cq['drive'])}</p></div>
+<div class="card"><b>認知 Knowledge</b><p>{_e(cq['knowledge'])}</p></div>
+<div class="card"><b>策略 Strategy</b><p>{_e(cq['strategy'])}</p></div>
+<div class="card"><b>行為 Action</b><p>{_e(cq['action'])}</p></div></div></section>"""
     rp = lesson.get("reflection_plan")
     reflect = (f"<section><h2>反思時間</h2><div class='card'><ul>{_li(rp['prompts'])}</ul>"
                f"<p><b>交流前：</b>{_e(rp['before'])}</p><p><b>交流中：</b>{_e(rp['during'])}</p>"
@@ -400,7 +444,13 @@ h1{{font-size:clamp(28px,5vw,44px);margin:.2em 0}} h2{{border-left:8px solid #B2
 .slides iframe,.video iframe{{position:absolute;inset:0;width:100%;height:100%;border:0}}
 table{{width:100%;border-collapse:collapse;background:#fff}} th,td{{border:1px solid #9C8775;padding:8px;vertical-align:top}}
 .scroll{{overflow-x:auto}} details{{background:#FFFBF2;border-radius:10px;padding:10px 14px;margin:8px 0}}
-summary{{font-weight:700;cursor:pointer}} a{{color:#000}} footer{{padding:30px 16px;text-align:center}}
+summary{{font-weight:700;cursor:pointer}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}} .grid .card{{margin:0}}
+.ice{{border-radius:14px;overflow:hidden;border:1px solid #8C6A4F55}} .ice>div{{padding:12px 18px}}
+.ice .top{{background:#FFFFFF}} .ice .water{{background:#CFE3EE;border-top:4px dashed #5B8FA8}}
+.spas{{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}} .spas span{{background:#EFE5CF;border-radius:999px;padding:6px 14px;font-weight:700}}
+.third{{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0}} .third div{{background:#FFFBF2;border:1px solid #8C6A4F55;border-radius:10px;padding:8px 14px}}
+.quote{{font-weight:700}} a{{color:#000}} footer{{padding:30px 16px;text-align:center}}
 </style></head><body>
 <header><div class="wrap"><span class="chip">永平高中・國際教育</span><h1>{_e(lesson['title'])}</h1>
 <p style="font-size:1.2em">{_e(site['tagline'])}</p>
@@ -412,6 +462,7 @@ summary{{font-weight:700;cursor:pointer}} a{{color:#000}} footer{{padding:30px 1
 <section><h2>你的任務</h2><div class="card"><b>【{_e(lesson['summative']['name'])}】</b><p>{_e(site['student_mission'])}</p></div></section>
 <section><h2>學習目標</h2>{goals}</section>
 <section><h2>想一想</h2><div class="card"><b>事實性</b><ul>{_li(q['factual'])}</ul><b>概念性</b><ul>{_li(q['conceptual'])}</ul><b>辯論性</b><ul>{_li(q['debatable'])}</ul></div></section>
+{cross}
 <section><h2>課程活動</h2>{acts}</section>
 {reflect}
 <section><h2>評量規準</h2><div class="scroll"><table><tr><th>向度</th><th>優秀</th><th>良好</th><th>待加強</th></tr>{rubric}</table></div></section>

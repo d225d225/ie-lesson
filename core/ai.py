@@ -6,6 +6,7 @@ import re
 import time
 from pathlib import Path
 
+import httpx
 from google import genai
 from opencc import OpenCC
 from google.genai import errors, types
@@ -40,6 +41,19 @@ STYLE_GUIDE = """\
   4. 總結性評量的 goal_codes 要涵蓋全部學習目標；評量規準每個向度都要標 goal_codes，
      所有向度合起來要涵蓋全部學習目標（「彰顯國家價值」面向的目標也要有向度評量）。
   5. goal_codes 一律用學習目標編號（國U9-1），不要只寫內涵代碼（國U9）。summative.name 只寫任務名稱，不要加【】。
+- 跨文化溝通元素（依〈跨文化溝通教學〉，每份課程都要有，並寫進 intercultural）：
+  1. iceberg：本課交流對象文化的「文化冰山」——surface 列 4～6 項看得見的（食物、服裝、節慶、語言…），
+     deep 列 4～6 項看不見的（價值觀、家庭、禮貌、時間觀、溝通方式、宗教…），要具體寫該國／該群體的內容。
+  2. barriers：四大斷層都要各寫一則（type 依序為「刻板印象」「理解謬誤」「我族中心」「認定相似」），
+     example 是本課交流情境中真的可能發生的台灣 × 對方例子，shift 是用 SEE → PAUSE → ASK → SHIFT 轉念後學生可以怎麼說或怎麼做，
+     guide 是對應的教師提問或金句（如「One symbol ≠ the whole culture」「"That's strange." → "I wonder why."」）。
+  3. third_culture：兩校學生在本課如何從「my way / your way」協商出「OUR way」，寫出要共創的具體成品或做法。
+  4. cq：本課如何培養文化智商四面向（drive 動力、knowledge 認知、strategy 策略、action 行為），各一句。
+  5. methods：用到教學工具箱的哪些方法（提問教學、個案討論、議題思辨、情境展演），寫「方法：在哪個活動怎麼用」。
+  6. 至少一個活動的步驟要帶學生實際走一次 SEE → PAUSE → ASK → SHIFT（可延伸到 CONNECT → ACT），並安排情境展演或個案討論；
+     可善用實例庫的工具：用日常物件或照片當 Hook、SEE-THINK-WONDER、S.M.I.L.E.、話題紅綠燈、Observe-Explain-Bridge、
+     角色卡情境劇場、Exit ticket（我原本以為…現在我知道…下次我會問…）；多節課可依「探究 → 行動 → 反思」安排。
+     design_rationale 依 ADDIE 簡述分析學習者與情境。
 - 重視學生反思（依〈國際交流模組與架構實務〉）：
   1. 每個活動都要有 reflection：寫出具體的反思方式與提問（如 I see／I think／I wonder、3-2-1、反思日誌、
      心得回饋單、反思海報、小組分享），並說明它對應哪個學習目標；最後一個活動要有整體反思與回饋。
@@ -93,6 +107,10 @@ SCHEMA = _obj(
     reflection_plan=_obj(before=S, during=S, after=S, prompts=LS),
     feasibility=_obj(preparation=LS, roles=LS, venue=S, risks=LS, inclusion=S),
     exchange_phases={"type": "array", "items": _obj(phase=S, admin=S, teaching=S, evaluation=S)},
+    intercultural=_obj(
+        iceberg=_obj(culture=S, surface=LS, deep=LS),
+        barriers={"type": "array", "items": _obj(type=S, example=S, shift=S, guide=S)},
+        third_culture=S, cq=_obj(drive=S, knowledge=S, strategy=S, action=S), methods=LS),
     expected_outcomes=LS, materials=LS,
     toolkit_refs={"type": "array", "items": _obj(title=S, url=S, how_used=S)},
 )
@@ -103,6 +121,9 @@ DECK_SCHEMA = _obj(
 )
 
 LEARN_SCHEMA = _obj(summary=S, lessons=LS)
+
+
+BARRIERS = ["刻板印象", "理解謬誤", "我族中心", "認定相似"]
 
 
 class AIError(RuntimeError):
@@ -122,7 +143,8 @@ def _parts(attachments: list[dict]) -> list:
 
 def _gen(api_key: str, models: list[str], system: str, parts: list, schema: dict | None = None,
          tools: list | None = None):
-    client = genai.Client(api_key=api_key)
+    # 免費版偶爾整個請求卡住不回應：每次最多等 4 分鐘，逾時就換模型重試
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=240_000))
     config = types.GenerateContentConfig(system_instruction=system, max_output_tokens=65536, tools=tools)
     if schema:
         config.response_mime_type = "application/json"
@@ -144,7 +166,7 @@ def _gen(api_key: str, models: list[str], system: str, parts: list, schema: dict
                 if e.code in (401, 403) or "API key" in str(e):
                     raise AIError("Gemini 金鑰無效，請管理者檢查 secrets 的 GEMINI_API_KEY") from e
                 raise AIError(f"AI 請求錯誤：{e.message}") from e
-            except errors.ServerError as e:
+            except (errors.ServerError, httpx.HTTPError) as e:
                 last = e
                 continue
             if not resp.candidates:
@@ -272,6 +294,17 @@ def check_alignment(lesson: dict, form: dict) -> list[str]:
             problems.append(f"活動「{a['name']}」沒有安排學生反思")
     if not any("反思" in r["dimension"] for r in lesson["summative"]["rubric"]):
         problems.append("評量規準沒有評量學生反思的向度")
+    ic = lesson.get("intercultural") or {}
+    have_types = {b.get("type", "") for b in ic.get("barriers", [])}
+    for t in BARRIERS:
+        if not any(t in x for x in have_types):
+            problems.append(f"跨文化溝通缺少「{t}」的情境例子與轉念做法")
+    if not (ic.get("iceberg") or {}).get("deep"):
+        problems.append("缺少文化冰山（水面下的價值觀、溝通方式等）")
+    if not ic.get("third_culture", "").strip():
+        problems.append("缺少第三文化（兩校共創 OUR way）的設計")
+    if not any("SEE" in x.upper() or "PAUSE" in x.upper() for a in lesson["activities"] for x in a["steps"]):
+        problems.append("沒有任何活動帶學生走一次 SEE → PAUSE → ASK → SHIFT")
     f = lesson.get("feasibility") or {}
     if not f.get("preparation") or not f.get("roles"):
         problems.append("缺少課前準備清單或人力分工，課程不易執行")
@@ -330,6 +363,8 @@ def generate(api_key: str, form: dict, attachments: list[dict], learned: str, on
         on_event("deck", {})
     deck_req = (request + "\n\n〈已完成的教案〉\n" + json.dumps(lesson, ensure_ascii=False)
                 + "\n\n請依這份教案輸出上課簡報（slides，含幽默講稿）與課程網站文字（site）。"
+                + "簡報要有跨文化溝通投影片：「文化冰山」（看得見／看不見）、「四大斷層」（可一張或四張，配本課例子與金句）、"
+                + "「SEE → PAUSE → ASK → SHIFT」、「第三文化：OUR way」。"
                 + "每個活動後要有一張「反思時間」投影片，列出該活動的反思提問；講稿要帶學生真的停下來想、寫或分享。")
     lesson.update(_json(_gen(api_key, models, system, [deck_req], DECK_SCHEMA)))
     return _to_trad(lesson)
