@@ -14,6 +14,7 @@ from google.genai import errors, types
 # 免費額度用完或模型不存在時依序改用下一個；可用 secrets 的 GEMINI_MODEL 指定第一順位
 MODELS = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.8-flash", "gemini-3.5-flash-lite",
           "gemini-3.1-flash-lite", "gemini-flash-lite-latest"]
+MAX_WAIT = 360  # 每一步（查網站、寫教案、寫簡報）最多等 6 分鐘，避免老師無止盡等待
 KNOWLEDGE = (Path(__file__).with_name("knowledge.md")).read_text(encoding="utf-8")
 
 # 免費方案的 Google 搜尋額度是 0（一用就 429），只用免費的網址讀取
@@ -145,17 +146,20 @@ def _parts(attachments: list[dict]) -> list:
 
 def _gen(api_key: str, models: list[str], system: str, parts: list, schema: dict | None = None,
          tools: list | None = None):
-    # 免費版偶爾整個請求卡住不回應：每次最多等 4 分鐘，逾時就換模型重試
-    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=240_000))
+    # 免費版偶爾整個請求卡住不回應：每次最多等 3 分鐘，逾時就換模型重試
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=180_000))
     config = types.GenerateContentConfig(system_instruction=system, max_output_tokens=65536, tools=tools)
     if schema:
         config.response_mime_type = "application/json"
         config.response_json_schema = schema
     last = None
     models = list(models)
-    # 免費版常忙線（503）或達每分鐘上限（429）：輪流試每個模型，整輪失敗就等一下再來，最多約 3 分鐘
+    deadline = time.monotonic() + MAX_WAIT
+    # 免費版常忙線（503）或達每分鐘上限（429）：輪流試每個模型，整輪失敗就等一下再來；總共最多等 MAX_WAIT 秒
     for rnd in range(5):
         for model in list(models):
+            if time.monotonic() > deadline:
+                break
             try:
                 resp = client.models.generate_content(model=model, contents=parts, config=config)
             except errors.ClientError as e:
@@ -180,10 +184,14 @@ def _gen(api_key: str, models: list[str], system: str, parts: list, schema: dict
             models = _discover(client)
             if not models:
                 break
+        if time.monotonic() > deadline:
+            break
         if rnd < 4:
             time.sleep(15 + 15 * rnd)
     if isinstance(last, errors.ClientError) and last.code == 429:
         raise AIError("今天的 Gemini 免費額度用完了（或使用的人太多），請過幾分鐘或明天再試")
+    if last is None or isinstance(last, (errors.ServerError, httpx.HTTPError)):
+        raise AIError("Gemini 免費版目前太忙或沒有回應，請過幾分鐘再按一次產生")
     raise AIError(f"AI 服務暫時無法使用：{last}")
 
 
