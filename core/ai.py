@@ -16,6 +16,9 @@ MODELS = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.8-flash", "gemini
           "gemini-3.1-flash-lite", "gemini-flash-lite-latest"]
 MAX_WAIT = 360  # 每一步（查網站、寫教案、寫簡報）最多等 6 分鐘，避免老師無止盡等待
 KNOWLEDGE = (Path(__file__).with_name("knowledge.md")).read_text(encoding="utf-8")
+# 教育部國際教育評量規準檢索平臺的官方向度（內容向度 36 條＋四組評量方式的形式向度），4 等第
+RUBRICS = json.loads((Path(__file__).with_name("rubrics.json")).read_text(encoding="utf-8"))
+METHODS = [m for g in RUBRICS["groups"].values() for m in g["methods"]]
 
 # 免費方案的 Google 搜尋額度是 0（一用就 429），只用免費的網址讀取
 WEB_TOOLS = [types.Tool(url_context=types.UrlContext())]
@@ -62,7 +65,7 @@ STYLE_GUIDE = """\
      心得回饋單、反思海報、小組分享），並說明它對應哪個學習目標；最後一個活動要有整體反思與回饋。
   2. reflection_plan 寫出交流前、中、後的反思安排（交流中每天要有反思時間與心得日誌），以及 3～5 個好的反思提問。
   3. summative.expected_result 寫預期量化學習成果（例：「80% 學生在各向度達良好以上，30% 達優秀」）。
-  4. 總結性評量的規準至少一個向度評「反思的深度」（例如能具體說出文化差異與自己的改變）。
+  4. 總結性評量的規準至少一個向度的等級敘述要評「反思的深度」（例如能具體說出文化差異與自己的改變），可放在 U5／U8 等內容向度或「形式－原創性」。
 - 課程要可執行（老師拿到就能上）：
   1. 每個活動的 steps 要標分鐘數（例：「（10 分）…」），加總等於該活動時間；步驟要寫清楚誰做什麼、用什麼、產出什麼。
   2. feasibility 寫出：課前準備與教材清單（學習單、器材、場地預約、聯繫事項）、人力分工（授課教師、協同教師、學伴、志工）、
@@ -72,7 +75,30 @@ STYLE_GUIDE = """\
      需要校外場域時寫明是交流期間或另外安排。
 - 教學活動分鐘數加總要剛好等於「教學節數 × 每節分鐘數」（高中、高國中一節 50 分鐘；國中、國中小 45 分鐘；國小 40 分鐘），每個活動的 time 寫成「第 1 節・15 分鐘」這種格式，total_time 寫成「3 節（150 分鐘）」。
 - 教學年段是國小（國E 代碼）時：用國小學生聽得懂的詞彙，多用繪本、圖片、遊戲、角色扮演與動手做；學習目標、反思題與評量規準難度要符合國小程度，講稿更口語活潑；跨文化溝通元素一樣要有，但用簡單例子說明。學習目標編號照樣寫成「國E5-1」。
-- 每個活動寫具體步驟（教師提問、學生任務、分組方式），並寫形成性評量；總結性評量是一個【探究與行動任務】，附 3 等第評量規準。
+- 學生程度：以「中等程度學生」為設計基準。學習目標、任務份量與評量規準的「3 精熟」等級，要是中等程度學生認真上課、
+  在課堂時間內就能做到的表現；不要預設學生英文很好、很會上台或課後有大量時間。每個活動的 scaffold 寫兩件事：
+  給需要協助學生的鷹架（句型框架、範例、提示卡、分組角色、中英對照字卡）＋給進度快學生的延伸挑戰。
+- 老師能直接執行（參考課程工具包的示範教學活動格式）：
+  1. 活動名稱後的 time 照前面規定；steps 依「一、引起動機／二、發展活動／三、綜合活動」的順序寫，每步標分鐘數，
+     寫出教師要說的關鍵提問原句、學生要做的事、分組方式與產出；交流課程要在步驟中標明（交流前／交流中／交流後）。
+  2. 每個活動的 materials 列出這節老師要準備的東西：學習單（寫出名稱與欄位重點）、簡報頁、影片、器材、便利貼、場地，
+     只列一般高中國中小教室做得到、免費或低成本的資源。
+- 評量要有效又符合規範（依教育部《國際教育評量規準發展手冊》與評量規準檢索平臺，見〈官方評量規準〉）：
+  1. 形成性評量：每個活動的 formative 寫「評量方式＋達標標準＋對應目標」，評量方式用手冊列的多元評量
+     （口語問答、小組合作觀察、學習單、行為檢核表、態度評量表、口頭報告、檔案評量…），
+     例：「學習單：能寫出 2 項臺馬長者照顧方式的異同即達標（國U5-1）」。形成性評量要能讓老師當堂看出誰還沒學會。
+  2. 總結性評量要全觀對應所有勾選內涵與學習目標，採具統整性的實作任務（行動方案、研究報告、海報展示、口頭報告、交流互動…）。
+     summative.method 從這些官方評量方式擇一（必要時兩個用「、」連接）：{METHODS}。
+     summative.description 寫成發給學生的「作業說明」：任務內容、個人或分組、產出規格（份量、時間、格式）、繳交或發表方式、評分重點。
+  3. 評量規準採官方 4 等第：level4 傑出、level3 精熟、level2 學徒、level1 初學者；向度 3～5 個，不宜過多。
+     - 內容向度：每個勾選的實質內涵各一個，dimension 寫「內容－國U5 肯認跨文化反思的重要性」，kind 寫「內容」；
+       四個等級敘述以〈官方評量規準〉該內涵的等級敘述為基礎，改寫成本課的任務情境（保留官方由低到高的認知層次）。
+     - 形式向度：1～2 個，從 summative.method 所屬組別的官方形式次向度挑，dimension 寫「形式－主題明確性」，kind 寫「形式」。
+     - 同一個評分標準要出現在 4 個等級中，只是程度不同；用字淺顯、具體可觀察（數量、行為、產出），
+       不要用「很好、不錯、尚可、優良、極佳、普通」這種模糊字；可用「寫出 3 項以上／2 項／1 項」這種可數的條件。
+     - weight 是各向度配分（整數），加總 100，內容向度比重較高。
+  4. 評量兼顧三種學習表現：理解及思辨、態度及價值、技能實作及參與；expected_result 寫預期量化成果，
+     並建議以「國際教育全球公民素養自評量表」做課程前後測（https://www.ietw2.edu.tw/rubric/resource/type/1）。
 - 探究問題分事實性、概念性、辯論性。
 - 簡報：每張投影片字要少、字要大——標題 14 字內、條列最多 4 點、每點 18 字內；講稿寫在 notes，
   是老師可以直接照著念的口語稿（120～250 字），要幽默、有互動提問、有轉場句。投影片 12～20 張，
@@ -80,6 +106,8 @@ STYLE_GUIDE = """\
 - 只引用確定存在的網址；toolkit_refs 只能列你實際讀到的頁面。不要編造學生姓名或具體人數。
 - 不要提到 AI、本工具或「教師輸入」等字眼。
 """
+
+STYLE_GUIDE = STYLE_GUIDE.replace("{METHODS}", "、".join(METHODS))
 
 RESEARCH_GUIDE = """\
 你是國際教育課程研究助理。請閱讀（用網址讀取工具）教育部中小學國際教育網站 https://www.ietw2.edu.tw/ 的課程工具包
@@ -104,10 +132,10 @@ SCHEMA = _obj(
         code=S, text=S, goals={"type": "array", "items": _obj(code=S, text=S)})},
     issues={"type": "array", "items": _obj(name=S, integration=S)},
     inquiry=_obj(factual=LS, conceptual=LS, debatable=LS),
-    summative=_obj(name=S, description=S, goal_codes=LS, expected_result=S, rubric={"type": "array", "items": _obj(
-        dimension=S, goal_codes=LS, excellent=S, good=S, developing=S)}),
+    summative=_obj(name=S, method=S, description=S, goal_codes=LS, expected_result=S, rubric={"type": "array", "items": _obj(
+        dimension=S, kind=S, goal_codes=LS, weight={"type": "integer"}, level4=S, level3=S, level2=S, level1=S)}),
     activities={"type": "array", "items": _obj(
-        name=S, time=S, goal_codes=LS, steps=LS, formative=S, reflection=S)},
+        name=S, time=S, goal_codes=LS, materials=LS, steps=LS, scaffold=S, formative=S, reflection=S)},
     reflection_plan=_obj(before=S, during=S, after=S, prompts=LS),
     feasibility=_obj(preparation=LS, roles=LS, venue=S, risks=LS, inclusion=S),
     exchange_phases={"type": "array", "items": _obj(phase=S, admin=S, teaching=S, evaluation=S)},
@@ -127,6 +155,7 @@ DECK_SCHEMA = _obj(
 LEARN_SCHEMA = _obj(summary=S, lessons=LS)
 
 
+VAGUE = ["很好", "不錯", "尚可", "優良", "極佳", "較佳", "還可以", "普通"]
 BARRIERS = ["刻板印象", "理解謬誤", "我族中心", "認定相似"]
 
 
@@ -235,6 +264,40 @@ def _to_trad(v):
     return v
 
 
+def rubric_reference(form: dict) -> str:
+    """把勾選內涵的官方內容向度等級敘述與四組形式向度，整理成給 AI 參考的文字。"""
+    lines = ["〈官方評量規準〉（教育部國際教育評量規準檢索平臺；等級 4 傑出、3 精熟、2 學徒、1 初學者）", "內容向度："]
+    for code, *_ in form["objectives"]:
+        r = RUBRICS["content"].get(code)
+        if r:
+            lv = "；".join(f"{n}：{t}" for n, t in zip((4, 3, 2, 1), r["levels"]))
+            lines.append(f"- {code}（{r['desc']}）{lv}")
+    lines.append("形式向度（依評量方式分組，次向度：說明）：")
+    for g in RUBRICS["groups"].values():
+        lines.append(f"- {'、'.join(g['methods'])}：")
+        for dim, subs in g["form"].items():
+            lines.append(f"  {dim}：" + "；".join(f"{x['sub']}（{x['desc']}）" for x in subs))
+    return "\n".join(lines)
+
+
+def _fix_rubric(lesson: dict):
+    """配分換算成加總 100；向度名稱補上「內容－／形式－」。"""
+    rub = lesson["summative"]["rubric"]
+    for r in rub:
+        kind = r.get("kind", "")
+        if kind in ("內容", "形式") and not r["dimension"].startswith(kind):
+            r["dimension"] = f"{kind}－{r['dimension']}"
+    total = sum(max(int(r.get("weight") or 0), 0) for r in rub)
+    if rub and total != 100:
+        if total <= 0:
+            for r in rub:
+                r["weight"] = 100 // len(rub)
+        else:
+            for r in rub:
+                r["weight"] = round(max(int(r.get("weight") or 0), 0) * 100 / total)
+        rub[0]["weight"] += 100 - sum(r["weight"] for r in rub)
+
+
 def _fix_codes(lesson: dict, form: dict):
     """統一編號：內涵用勾選的代碼與原文，目標依序編成「國U2-1」，活動、總結性評量與規準裡的引用一起改。"""
     texts = {c: t for c, _, t, _ in form["objectives"]}
@@ -273,6 +336,7 @@ def _fix_codes(lesson: dict, form: dict):
     for r in summ["rubric"]:
         r["goal_codes"] = fix(r.get("goal_codes", []))
     summ["name"] = re.sub(r"[【】]", "", summ["name"]).removesuffix("總結性評量").strip()
+    _fix_rubric(lesson)
 
 
 def check_alignment(lesson: dict, form: dict) -> list[str]:
@@ -303,8 +367,31 @@ def check_alignment(lesson: dict, form: dict) -> list[str]:
     for a in lesson["activities"]:
         if not a.get("reflection", "").strip():
             problems.append(f"活動「{a['name']}」沒有安排學生反思")
-    if not any("反思" in r["dimension"] for r in lesson["summative"]["rubric"]):
+    rub = lesson["summative"]["rubric"]
+    if not any("反思" in r["dimension"] + r.get("level4", "") + r.get("level3", "") for r in rub):
         problems.append("評量規準沒有評量學生反思的向度")
+    for c in chosen:
+        if not any(c in r["dimension"] for r in rub if r.get("kind") == "內容" or r["dimension"].startswith("內容")):
+            problems.append(f"評量規準缺少 {c} 的內容向度（請依官方評量規準的等級敘述改寫）")
+    if not any(r.get("kind") == "形式" or r["dimension"].startswith("形式") for r in rub):
+        problems.append("評量規準缺少形式向度（請從總結性評量方式所屬組別的官方形式次向度挑 1～2 個）")
+    for r in rub:
+        if not all(r.get(k, "").strip() for k in ("level4", "level3", "level2", "level1")):
+            problems.append(f"評量向度「{r['dimension']}」的 4 個等級敘述不完整")
+    official = {x["sub"] for g in RUBRICS["groups"].values() for subs in g["form"].values() for x in subs}
+    for r in rub:
+        if (r.get("kind") == "形式" or r["dimension"].startswith("形式")) and not any(o in r["dimension"] for o in official):
+            problems.append(f"形式向度「{r['dimension']}」不是官方次向度，請改用一個官方次向度名稱（如主題明確性、書面呈現、口頭表現、可行性），不要合併多個")
+        vague = [w for w in VAGUE if any(w in r.get(k, "") for k in ("level4", "level3", "level2", "level1"))]
+        if vague:
+            problems.append(f"評量向度「{r['dimension']}」用了模糊字（{'、'.join(vague)}），請改成可觀察、可數的具體表現")
+    if not any(m in lesson["summative"].get("method", "") for m in METHODS):
+        problems.append("總結性評量沒有寫明官方評量方式（如口頭報告、行動方案、交流互動）")
+    for a in lesson["activities"]:
+        if not a.get("materials"):
+            problems.append(f"活動「{a['name']}」沒有列出老師要準備的教材")
+        if not a.get("scaffold", "").strip():
+            problems.append(f"活動「{a['name']}」沒有給中等程度以下學生的鷹架與延伸挑戰")
     ic = lesson.get("intercultural") or {}
     have_types = {b.get("type", "") for b in ic.get("barriers", [])}
     for t in BARRIERS:
@@ -355,7 +442,8 @@ def generate(api_key: str, form: dict, attachments: list[dict], learned: str, on
         _report(resp, on_event)
         on_event("lesson", {})
     system = _system(learned)
-    parts = [*_parts(attachments), request + "\n\n〈教育部國際教育網站閱讀筆記〉\n" + research
+    request_r = request + "\n\n" + rubric_reference(form)
+    parts = [*_parts(attachments), request_r + "\n\n〈教育部國際教育網站閱讀筆記〉\n" + research
              + "\n\n先輸出教案（簡報與網站下一步再做）。"]
     lesson = _json(_gen(api_key, models, system, parts, SCHEMA))
     _fix_codes(lesson, form)
@@ -363,7 +451,7 @@ def generate(api_key: str, form: dict, attachments: list[dict], learned: str, on
     if problems:  # 有沒對應到的指標：請 AI 只修正對應問題
         if on_event:
             on_event("repair", {"problems": problems})
-        fix_req = (request + "\n\n〈教案初稿〉\n" + json.dumps(lesson, ensure_ascii=False)
+        fix_req = (request_r + "\n\n〈教案初稿〉\n" + json.dumps(lesson, ensure_ascii=False)
                    + "\n\n這份教案有以下問題，請修正後輸出完整教案（其餘內容盡量保留）：\n- "
                    + "\n- ".join(problems))
         lesson = _json(_gen(api_key, models, system, [fix_req], SCHEMA))

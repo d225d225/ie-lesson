@@ -199,7 +199,12 @@ def build_docx(lesson: dict, form: dict) -> bytes:
     rows = [["教學活動", "內容簡述", "時間", "目標", "評量與反思"]]
     for a in lesson["activities"]:
         check = [a["formative"]] + ([f"反思：{a['reflection']}"] if a.get("reflection") else [])
-        rows.append([a["name"], [f"{i}. {s}" for i, s in enumerate(a["steps"], 1)], a["time"], a["goal_codes"], check])
+        body = [f"{i}. {s}" for i, s in enumerate(a["steps"], 1)]
+        if a.get("materials"):
+            body.append("教材準備：" + "、".join(a["materials"]))
+        if a.get("scaffold"):
+            body.append("差異化：" + a["scaffold"])
+        rows.append([a["name"], body, a["time"], a["goal_codes"], check])
     _table(doc, rows, [2.6, 7.8, 1.5, 1.7, 3.4])
 
     rp = lesson.get("reflection_plan")
@@ -208,11 +213,16 @@ def build_docx(lesson: dict, form: dict) -> bytes:
         _table(doc, [["階段", "反思安排"], ["交流前", rp["before"]], ["交流中", rp["during"]], ["交流後", rp["after"]],
                      ["反思提問", [f"・{x}" for x in rp["prompts"]]]], [3.0, 14.0])
 
-    h(f"總結性評量規準：【{lesson['summative']['name']}】")
-    _table(doc, [["向度", "對應目標", "優秀", "良好", "待加強"]] +
-           [[r["dimension"], r.get("goal_codes", []), r["excellent"], r["good"], r["developing"]]
-            for r in lesson["summative"]["rubric"]],
-           [2.4, 2.0, 4.2, 4.2, 4.2])
+    summ = lesson["summative"]
+    h(f"總結性評量規準：【{summ['name']}】")
+    if summ.get("method"):
+        _para(doc, "評量方式：" + summ["method"], 11, True)
+    _para(doc, "作業說明：" + summ["description"], space_after=6)
+    _table(doc, [["向度", "對應目標", "配分", "4 傑出", "3 精熟", "2 學徒", "1 初學者"]] +
+           [[r["dimension"], r.get("goal_codes", []), str(r.get("weight", "")), r.get("level4", ""), r.get("level3", ""),
+             r.get("level2", ""), r.get("level1", "")] for r in summ["rubric"]],
+           [2.5, 1.7, 1.1, 2.95, 2.95, 2.95, 2.85])
+    _para(doc, "評量規準向度與等級參考教育部國際教育評量規準檢索平臺（https://www.ietw2.edu.tw/rubric/index）。", 9.5)
     if lesson["summative"].get("expected_result"):
         _para(doc, "預期量化學習成果：" + lesson["summative"]["expected_result"], space_after=8)
 
@@ -418,8 +428,9 @@ def build_site(lesson: dict, form: dict) -> str:
                f"<p><b>交流前：</b>{_e(rp['before'])}</p><p><b>交流中：</b>{_e(rp['during'])}</p>"
                f"<p><b>交流後：</b>{_e(rp['after'])}</p></div></section>" if rp else "")
     rubric = "".join(
-        f"<tr><th>{_e(r['dimension'])}</th><td>{_e(r['excellent'])}</td><td>{_e(r['good'])}</td>"
-        f"<td>{_e(r['developing'])}</td></tr>" for r in lesson["summative"]["rubric"])
+        f"<tr><th>{_e(r['dimension'])}（{_e(str(r.get('weight', '')))}%）</th><td>{_e(r.get('level4', ''))}</td>"
+        f"<td>{_e(r.get('level3', ''))}</td><td>{_e(r.get('level2', ''))}</td><td>{_e(r.get('level1', ''))}</td></tr>"
+        for r in lesson["summative"]["rubric"])
     faq = "".join(f"<details><summary>{_e(f['q'])}</summary><p>{_e(f['a'])}</p></details>" for f in site["faq"])
     refs = "".join(f"<li><a href='{_e(r['url'])}' target='_blank'>{_e(r['title'])}</a>：{_e(r['how_used'])}</li>"
                    for r in lesson["toolkit_refs"])
@@ -465,7 +476,7 @@ summary{{font-weight:700;cursor:pointer}}
 {cross}
 <section><h2>課程活動</h2>{acts}</section>
 {reflect}
-<section><h2>評量規準</h2><div class="scroll"><table><tr><th>向度</th><th>優秀</th><th>良好</th><th>待加強</th></tr>{rubric}</table></div></section>
+<section><h2>評量規準</h2><div class="scroll"><table><tr><th>向度（配分）</th><th>4 傑出</th><th>3 精熟</th><th>2 學徒</th><th>1 初學者</th></tr>{rubric}</table></div></section>
 {video}
 <section><h2>給家長的話</h2><div class="card">{_e(site['family_note'])}</div></section>
 <section><h2>常見問題</h2>{faq}</section>

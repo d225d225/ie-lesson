@@ -221,6 +221,11 @@ with tab_make:
                 for g in o["goals"]:
                     st.markdown(f"    - {g['code']} {g['text']}")
             st.markdown(f"**總結性評量：【{lesson['summative']['name']}】** {lesson['summative']['description']}")
+            summ = lesson["summative"]
+            st.markdown(f"**評量方式：** {summ.get('method', '')}　**評量規準（4 等第）**")
+            st.table([{"向度": r["dimension"], "配分": r.get("weight", ""), "4 傑出": r.get("level4", ""),
+                       "3 精熟": r.get("level3", ""), "2 學徒": r.get("level2", ""), "1 初學者": r.get("level1", "")}
+                      for r in summ["rubric"]])
             st.markdown("**指標對應檢核表**")
             header, rows = builders.alignment_matrix(lesson)
             st.table([dict(zip(header, row)) for row in rows])
