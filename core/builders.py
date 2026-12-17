@@ -136,7 +136,7 @@ def build_docx(lesson: dict, form: dict) -> bytes:
     _kv_table(doc, [
         ("課程名稱", lesson["title"]),
         ("教學年段", f"{form['level']}（{lesson['grade']}）"),
-        ("教學時間", form["time"] if lesson["total_time"] in form["time"] else f"{form['time']}（{lesson['total_time']}）"),
+        ("教學節數", form["time"]),
         ("融入領域／科目", lesson["domains"]),
         ("進行方式", lesson["approach"]),
         ("融入議題", "、".join(i["name"] for i in lesson["issues"]) or "—"),

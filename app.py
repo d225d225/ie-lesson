@@ -37,7 +37,7 @@ drive = Drive(GAS_URL, secret("GAS_SECRET")) if GAS_URL else None
 ss = st.session_state
 
 EXAMPLE = {
-    "time": "3 節（150 分鐘）",
+    "periods": 3,
     "goal": "讓學生在出發到馬來西亞前，認識循人中學與馬來西亞多元文化，學會與長者互動的方法，"
             "和學伴一起規劃銀禧老婦院的關懷服務與淨灘行動。",
     "outcome": "學生能用合宜的禮儀和學伴、長者互動；能分組設計一套長者健康操或互動小遊戲；"
@@ -91,14 +91,18 @@ with tab_make:
     c1, c2 = st.columns([3, 1])
     c1.markdown("#### 課程需求")
     if c2.button("填入馬來西亞交流範例", width="stretch"):
-        ss.update(level="高中", time=EXAMPLE["time"], goal=EXAMPLE["goal"], outcome=EXAMPLE["outcome"],
+        ss.update(level="高中", periods=EXAMPLE["periods"], goal=EXAMPLE["goal"], outcome=EXAMPLE["outcome"],
                   issues=EXAMPLE["issues"], note=EXAMPLE["note"], links=EXAMPLE["links"])
         for code in data.ALL:
             ss[f"obj_{code}"] = code in EXAMPLE["objectives"]
         st.rerun()
 
     level = st.radio("（1）教學年段", list(data.LEVELS), horizontal=True, key="level")
-    time = st.text_input("（2）教學時間", key="time", placeholder="例：2 節（100 分鐘）、3 週共 6 節")
+    per = data.MINUTES[level]
+    ss.setdefault("periods", 2)
+    periods = st.number_input(f"（2）教學節數（{level}一節 {per} 分鐘）", min_value=1, max_value=40, step=1, key="periods")
+    time = f"{periods} 節（{periods * per} 分鐘）"
+    st.caption(f"共 {periods * per} 分鐘")
     goal = st.text_area("（3）課程目標", key="goal", height=100)
     outcome = st.text_area("（4）期望達到的課程成效", key="outcome", height=100)
     issues = st.pills("（5）要融合的議題（可複選）", data.ISSUES, selection_mode="multi", key="issues")
@@ -121,7 +125,7 @@ with tab_make:
                              type=["pdf", "docx", "pptx", "png", "jpg", "jpeg", "txt", "md"])
     links = st.text_area("（9）相關連結（一行一個）", key="links", height=80)
 
-    missing = [n for n, v in [("教學時間", time), ("課程目標", goal), ("期望成效", outcome)] if not v.strip()]
+    missing = [n for n, v in [("課程目標", goal), ("期望成效", outcome)] if not v.strip()]
     if not chosen:
         missing.append("國際教育目標")
     if chosen and not any(data.ALL[c][0] == data.NATIONAL_VALUE for c in chosen):
@@ -132,7 +136,7 @@ with tab_make:
     if st.button("✦ AI 產生教案、簡報與課程網站", type="primary", width="stretch",
                  disabled=bool(missing) or not API_KEY):
         form = {
-            "level": level, "time": time.strip(), "goal": tidy(goal), "outcome": tidy(outcome),
+            "level": level, "time": time, "periods": periods, "minutes": per, "goal": tidy(goal), "outcome": tidy(outcome),
             "issues": issues or [], "note": tidy(note),
             "links": [x.strip() for x in links.splitlines() if x.strip()],
             "objectives": [(c, data.ALL[c][0], data.ALL[c][1], data.ALL[c][2]) for c in chosen],

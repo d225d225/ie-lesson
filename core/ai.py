@@ -70,7 +70,7 @@ STYLE_GUIDE = """\
   3. exchange_phases 依「交流前、交流中、交流後」三階段，各寫行政及夥伴機制、課程及教學實施、評估及修正機制（各 1～3 句）。
   4. 活動要符合永平高中現有資源與一節課的實際時間，不要安排課堂內做不到的事（例如一節課內出國服務）；
      需要校外場域時寫明是交流期間或另外安排。
-- 教學活動節數／分鐘數加總要等於教師填的教學時間（一節 50 分鐘；國中 45 分鐘；國小 40 分鐘；高國中混齡以 50 分鐘計；國中小混齡以 45 分鐘計）。
+- 教學活動分鐘數加總要剛好等於「教學節數 × 每節分鐘數」（高中、高國中一節 50 分鐘；國中、國中小 45 分鐘；國小 40 分鐘），每個活動的 time 寫成「第 1 節・15 分鐘」這種格式，total_time 寫成「3 節（150 分鐘）」。
 - 教學年段是國小（國E 代碼）時：用國小學生聽得懂的詞彙，多用繪本、圖片、遊戲、角色扮演與動手做；學習目標、反思題與評量規準難度要符合國小程度，講稿更口語活潑；跨文化溝通元素一樣要有，但用簡單例子說明。學習目標編號照樣寫成「國E5-1」。
 - 每個活動寫具體步驟（教師提問、學生任務、分組方式），並寫形成性評量；總結性評量是一個【探究與行動任務】，附 3 等第評量規準。
 - 探究問題分事實性、概念性、辯論性。
@@ -179,7 +179,7 @@ def _gen(api_key: str, models: list[str], system: str, parts: list, schema: dict
             if not resp.candidates:
                 raise AIError("AI 無法處理這份資料，請調整內容後再試")
             if str(resp.candidates[0].finish_reason).endswith("MAX_TOKENS"):
-                raise AIError("AI 回覆太長被截斷，請縮短教學時間或補充說明後再試")
+                raise AIError("AI 回覆太長被截斷，請減少教學節數或縮短補充說明後再試")
             return resp
         if not models:  # 名單上的模型都被停用：向 Google 查詢目前可用的 Flash 模型
             models = _discover(client)
@@ -338,7 +338,7 @@ def generate(api_key: str, form: dict, attachments: list[dict], learned: str, on
     """form：教師輸入；attachments：drive.to_blocks 轉好的參考教材。"""
     lines = [
         f"教學年段：{form['level']}",
-        f"教學時間：{form['time']}",
+        f"教學節數：{form['time']}",
         f"課程目標：{form['goal']}",
         f"期望達到的課程成效：{form['outcome']}",
         f"要融合的議題：{'、'.join(form['issues']) or '（未勾選）'}",
